@@ -1,45 +1,44 @@
 package de.nplay.levelbot.events.bus;
 
-import de.nplay.levelbot.events.discord.DiscordEvent;
-import de.nplay.levelbot.events.discord.internal.JDAEventListener;
-import net.dv8tion.jda.api.JDA;
+import de.nplay.levelbot.events.Event;
+import de.nplay.levelbot.events.Handler;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/// The event bus publishes events to its subscribers. Will automatically register a JDA listener to publish
-/// [DiscordEvent]s.
-public class EventBus {
+public final class EventBus implements EventSubscriber, EventPublisher {
+    private static final int MAX_DEPTH = 10;
+    private static final Logger log = LoggerFactory.getLogger(EventBus.class);
 
-    static final ScopedValue<EventBus> EVENT_BUS = ScopedValue.newInstance();
-    private final Map<Class<? extends Event>, Set<Subscriber<Event>>> subscriptions = new ConcurrentHashMap<>();
+    Map<Class<? extends Event>, Set<Handler<Event>>> handlers = new ConcurrentHashMap<>();
 
-    // TODO use Guice
-    public EventBus(JDA jda) {
-        jda.addEventListener(new JDAEventListener(this));
-    }
-
+    @Override
     @SuppressWarnings("unchecked")
-    public <T extends Event> Subscription subscribe(Class<T> eventType, Subscriber<T> subscriber) {
-        subscriptions.computeIfAbsent(
-                eventType,
-                _ -> ConcurrentHashMap.newKeySet()
-        ).add((Subscriber<Event>) subscriber);
-        return new Subscription(eventType, subscriber, this);
+    public <E extends Event> void subscribe(Class<E> type, Handler<? super E> handler) {
+        handlers.computeIfAbsent(type, _ -> ConcurrentHashMap.newKeySet())
+                .add((Handler<Event>) handler);
     }
 
-    public void unsubscribe(Subscriber<?> subscriber, Class<? extends Event> eventType) {
-        subscriptions.get(eventType).remove(subscriber);
-    }
-
+    @Override
     public void publish(Event event) {
-        ScopedValue.where(EVENT_BUS, this).run(() -> {
-            subscriptions.keySet().stream()
-                    .filter(it -> it.isAssignableFrom(event.getClass()))
-                    .map(subscriptions::get)
-                    .flatMap(Set::stream)
-                    .forEach(it -> it.accept(event));
-        });
+        dispatch(event, 0);
+    }
+
+    private void dispatch(Event event, int depth) {
+        if (depth > MAX_DEPTH) {
+            log.warn("Max event depth exceeded, dropping {}", event);
+            return;
+        }
+        EventContext ctx = followUp -> dispatch(followUp, depth + 1);
+        for (var handler : handlers.getOrDefault(event.getClass(), Set.of())) {
+            try {
+                handler.accept(event, ctx);
+            } catch (Exception ex) {
+                log.error("Handler failed on {}", event, ex);
+            }
+        }
     }
 }
