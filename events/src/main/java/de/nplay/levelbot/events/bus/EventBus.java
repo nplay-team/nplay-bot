@@ -13,8 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class EventBus {
 
     static final ScopedValue<EventBus> EVENT_BUS = ScopedValue.newInstance();
-    private final Map<Class<? extends Event>, Set<Subscriber<Event>>> subscriptions
-            = new ConcurrentHashMap<>();
+    private final Map<Class<? extends Event>, Set<Subscriber<Event>>> subscriptions = new ConcurrentHashMap<>();
 
     // TODO use Guice
     public EventBus(JDA jda) {

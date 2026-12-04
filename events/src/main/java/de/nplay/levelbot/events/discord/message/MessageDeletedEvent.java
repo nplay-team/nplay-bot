@@ -1,18 +1,11 @@
 package de.nplay.levelbot.events.discord.message;
 
-import de.nplay.levelbot.events.discord.DiscordEvent;
-import net.dv8tion.jda.api.entities.Message;
+import de.nplay.levelbot.events.internal.Checks;
 import net.dv8tion.jda.api.events.message.MessageDeleteEvent;
 
-public final class MessageDeletedEvent extends DiscordEvent<MessageDeleteEvent> {
+public record MessageDeletedEvent(MessageDeleteEvent event) implements MessageEvent<MessageDeleteEvent> {
 
-    private MessageDeletedEvent(MessageDeleteEvent event) {
-        super(event);
-    }
-
-    /// Messages aren't cached, once deleted it cannot be retrieved. This will throw an [UnsupportedOperationException].
-    @Override
-    public Message message() {
-        throw new UnsupportedOperationException();
+    public MessageDeletedEvent {
+        Checks.isGuild(event);
     }
 }

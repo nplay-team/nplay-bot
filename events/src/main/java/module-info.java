@@ -8,5 +8,6 @@ module de.nplay.levelbot.events {
     exports de.nplay.levelbot.events.bus;
     exports de.nplay.levelbot.events.discord;
     exports de.nplay.levelbot.events.discord.message;
-    exports de.nplay.levelbot.events.discord.reaction;
+    exports de.nplay.levelbot.events.discord.message.reaction;
+    exports de.nplay.levelbot.events.discord.voice;
 }
