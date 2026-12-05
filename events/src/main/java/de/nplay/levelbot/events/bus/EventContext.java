@@ -4,5 +4,7 @@ import de.nplay.levelbot.events.Event;
 
 @FunctionalInterface
 public interface EventContext {
+
     void publish(Event followUp);
+
 }

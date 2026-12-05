@@ -1,6 +1,6 @@
 package de.nplay.levelbot.events.discord;
 
-import de.nplay.levelbot.events.bus.Event;
+import de.nplay.levelbot.events.Event;
 import de.nplay.levelbot.events.discord.message.MessageEvent;
 import de.nplay.levelbot.events.discord.voice.VoiceEvent;
 import net.dv8tion.jda.api.JDA;

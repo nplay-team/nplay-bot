@@ -7,8 +7,6 @@ import de.nplay.levelbot.events.discord.message.reaction.ReactionAddEvent;
 import de.nplay.levelbot.events.discord.message.reaction.ReactionTypeRemoveEvent;
 import de.nplay.levelbot.events.discord.message.reaction.SingleReactionRemoveEvent;
 import net.dv8tion.jda.api.entities.Guild;
-import net.dv8tion.jda.api.entities.Member;
-import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.entities.channel.ChannelType;
 import net.dv8tion.jda.api.entities.channel.unions.GuildMessageChannelUnion;
 import net.dv8tion.jda.api.events.message.GenericMessageEvent;

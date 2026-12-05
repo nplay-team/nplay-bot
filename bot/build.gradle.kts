@@ -16,6 +16,7 @@ repositories {
 dependencies {
     implementation(libs.bundles.logging)
     implementation(libs.jspecify)
+    implementation(project(":events"))
 }
 
 tasks.withType<JavaExec> {
