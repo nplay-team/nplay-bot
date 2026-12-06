@@ -7,7 +7,10 @@ import org.slf4j.LoggerFactory;
 
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.*;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 public final class EventBus implements EventSubscriber, EventPublisher {
 
@@ -16,35 +19,61 @@ public final class EventBus implements EventSubscriber, EventPublisher {
     private final Map<Class<? extends Event>, Set<Handler<Event>>> handlers;
     private final BlockingQueue<Event> eventQueue;
     private final Thread eventThread;
-    private boolean alive;
+    // we use this a private monitor object so other threads cannot lock the event bus instance
+    private final Object lock;
+    private volatile State state;
 
     public EventBus() {
         handlers = new ConcurrentHashMap<>();
         eventQueue = new LinkedBlockingQueue<>();
+        lock = new Object();
         eventThread = Thread.ofVirtual()
                 .name("EventThread")
                 .uncaughtExceptionHandler((_, e) -> log.error("Exception in event thread:", e))
                 .unstarted(this::checkForEvents);
+        state = State.UNSTARTED;
     }
 
     public void start() {
-        alive = true;
-        eventThread.start();
+        synchronized (lock) {
+            if (state != State.UNSTARTED) {
+                throw new IllegalStateException("Event bus cannot be started in state: %s!".formatted(state));
+            }
+            state = State.RUNNING;
+            eventThread.start();
+        }
     }
 
     /// Initiates shutdown of the event bus and waits until all remaining events of the event queue are processed or the
     /// timeout duration has passed. The [#publish(Event)] method will reject new events.
     ///
     /// @param duration the mill
-    public void shutdown(long duration, TimeUnit unit) throws InterruptedException {
+    /// @return `true` if the event bus terminated within the timeout, false if the timeout expired but events might
+    /// still be processed
+    /// @throws InterruptedException if interrupted while waiting
+    public boolean shutdown(long duration, TimeUnit unit) throws InterruptedException {
+        synchronized (lock) {
+            if (state != State.RUNNING) {
+                throw new IllegalStateException("Event bus cannot be shutdown in state: %s!".formatted(state));
+            }
+            state = State.SHUTTING_DOWN;
+        }
         eventThread.interrupt();
-        eventThread.join(unit.toMillis(duration));
+        unit.timedJoin(eventThread, duration);
+        return !eventThread.isAlive();
     }
 
     /// Immediately shutdowns the event bus. Will disregard any events in the event queue and [#publish(Event)] will
     /// reject new events.
     public void shutdownNow() {
-        alive = false;
+        synchronized (lock) {
+            if (state != State.RUNNING && state != State.SHUTTING_DOWN) {
+                throw new IllegalStateException("Event bus cannot be shutdown in state: %s!".formatted(state));
+            }
+            state = State.TERMINATED;
+        }
+        eventQueue.clear();
+        eventThread.interrupt();
     }
 
     @Override
@@ -56,24 +85,36 @@ public final class EventBus implements EventSubscriber, EventPublisher {
 
     @Override
     public void publish(Event event) {
-        if (eventThread.isInterrupted() || !alive) {
-            throw new IllegalStateException("Event bus is shutting down, rejecting new events!");
+        synchronized (lock) {
+            if (state != State.RUNNING) {
+                throw new IllegalStateException("Rejecting events in state: %s!".formatted(state));
+            }
+            eventQueue.offer(event);
         }
-        eventQueue.offer(event);
     }
 
     private void checkForEvents() {
         try {
-            while (alive) {
-                if (eventThread.isInterrupted() && eventQueue.isEmpty()) {
-                    break;
+            while (state == State.RUNNING || !eventQueue.isEmpty()) {
+                try {
+                    Event event = eventQueue.take();
+                    // before we disptach, make sure that the event bus wasn't terminated inbetween
+                    if (state == State.TERMINATED) {
+                        break;
+                    }
+                    dispatch(event, 0);
+                } catch (InterruptedException _) {
+                    if (state == State.TERMINATED) {
+                        break;
+                    }
                 }
-                var event = eventQueue.take();
-                dispatch(event, 0);
             }
-        } catch (InterruptedException e) {
-            log.error("Interrupted while waiting for events!", e);
+        } finally {
+            synchronized (lock) {
+                state = State.TERMINATED;
+            }
         }
+
     }
 
     private void dispatch(Event event, int depth) {
@@ -88,5 +129,12 @@ public final class EventBus implements EventSubscriber, EventPublisher {
                 log.error("Event handler for '{}' failed with exception:", event.getClass().getName(), e);
             }
         }
+    }
+
+    private enum State {
+        UNSTARTED,
+        RUNNING,
+        SHUTTING_DOWN,
+        TERMINATED
     }
 }
